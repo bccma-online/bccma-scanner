@@ -1512,11 +1512,13 @@ pre {
     WRONG_EVENT:   { color: '#ea580c', icon: '!', label: 'WRONG EVENT' },
     FAIL:          { color: '#dc2626', icon: '✕', label: 'INVALID' },
     INVALID_TOKEN: { color: '#dc2626', icon: '✕', label: 'SESSION EXPIRED' },
+    UNPAID:        { color: '#9f1239', icon: '$', label: 'NOT PAID' },
     PROCESSING:    { color: '#2563eb', icon: '…', label: 'VERIFYING' }
   };
 
   function showResultCard(res) {
     var cfg = RESULT_CONFIG[res.result] || RESULT_CONFIG.FAIL;
+    if (res.vip && res.result === 'PASS') cfg = { color: '#a16207', icon: '\u2605', label: 'VIP \u00B7 VALID' };
     el('view-result').style.background = cfg.color;
     el('result-icon').textContent    = cfg.icon;
     el('result-label').textContent   = cfg.label;
@@ -1612,4 +1614,4 @@ pre {
 
 </body>
 </html>
-<!-- index.html (scanner) | v1.0.0 | 2026-11-19 20:58 (MYT) -->
+<!-- index.html (scanner) | v1.1.0 | 2026-12-04 15:00 (MYT) -->
