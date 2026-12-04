@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>BCCMA uETP</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #faf8f4; color: #14182b; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; text-align: center; }
+  p { color: #454a5e; }
+  a { color: #14213d; font-weight: 600; }
+</style>
+</head>
+<body>
+<div>
+  <h2>BCCMA &middot; uETP</h2>
+  <p id="msg">Opening&hellip;</p>
+  <p><a id="lnk" href="#" hidden>Tap here if nothing happens</a></p>
+</div>
+<script>
+(function () {
+  // Paste your Apps Script web app address here (the one ending in /exec).
+  var WEBAPP = 'PASTE_YOUR_EXEC_URL_HERE';
+
+  var q = window.location.search.replace(/^\?/, '');
+  var parts = q.split('&');
+  var key = '', val = '';
+  if (parts[0]) {
+    var kv = parts[0].split('=');
+    key = decodeURIComponent(kv[0] || '').toLowerCase();
+    val = decodeURIComponent(kv.slice(1).join('=') || '');
+  }
+  var code = /^[A-Za-z0-9_-]{2,32}$/.test(val) ? val : '';
+  var base = String(WEBAPP || '').replace(/\/+$/, '');
+  var sep = base.indexOf('?') >= 0 ? '&' : '?';
+  var target = '';
+
+  if (/^https:\/\/script\.google(usercontent)?\.com\//.test(base)) {
+    if (key === 'd') target = base + sep + 'page=distributor';
+    else if (key === 'm') target = base + sep + 'page=admin&mode=manager';
+    else if (key === 'a') target = base + sep + 'page=admin';
+    else if (key === 'g') target = base + sep + 'page=events';
+    else if (key === 'e' && code) target = base + sep + 'page=index&event=' + encodeURIComponent(code);
+    else if (key === 'c' && code) target = base + sep + 'page=comp&event=' + encodeURIComponent(code);
+    else target = base + sep + 'page=events';
+  }
+
+  if (!target) {
+    document.getElementById('msg').textContent = 'This link is not set up yet. Please contact the organiser.';
+    return;
+  }
+  var a = document.getElementById('lnk');
+  a.href = target; a.hidden = false;
+  window.location.replace(target);
+})();
+</script>
+</body>
+</html>
+<!-- go/index.html | v1.0.0 | 2026-12-04 22:30 (MYT) -->
