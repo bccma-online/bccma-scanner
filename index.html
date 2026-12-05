@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#1B2340">
   <title>Scanner — uETP</title>
   <style>
 /* --------------------------------------------------------------------------
@@ -624,6 +624,8 @@ pre {
       font-size: 12px; flex-shrink: 0;
     }
     .scan-top__event { font-weight: 700; font-size: 14px; }
+    .scan-top__brand { font-family: Georgia, 'Times New Roman', serif; font-size: 11px; letter-spacing: 1.5px; color: #D9B25F; margin-bottom: 2px; }
+    .scan-top__brand span { color: #B8892B; padding: 0 3px; }
     .scan-top__staff { color: #94a3b8; font-size: 11px; margin-top: 2px; }
     .scan-top__btn {
       padding: 6px 10px; background: transparent;
@@ -845,10 +847,14 @@ pre {
 
   <div class="scan-top">
     <div>
+      <div class="scan-top__brand">BCCMA <span>|</span> uETP</div>
       <div class="scan-top__event" id="top-event">—</div>
       <div class="scan-top__staff" id="top-staff">—</div>
     </div>
-    <button type="button" class="scan-top__btn" id="btn-signout">Sign out</button>
+    <div style="display:flex;gap:6px">
+      <button type="button" class="scan-top__btn" id="btn-sound">Sound on</button>
+      <button type="button" class="scan-top__btn" id="btn-signout">Sign out</button>
+    </div>
   </div>
 
   <div class="scan-stats">
@@ -1020,32 +1026,55 @@ pre {
   }
 
   // ─── Sound + haptics ───────────────────────────────────────────────────
+  function soundOn() {
+    try { return localStorage.getItem('uetp_scan_sound') !== 'off'; } catch (e) { return true; }
+  }
+  function getAudio() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!STATE.audioCtx) STATE.audioCtx = new AC();
+    if (STATE.audioCtx.state === 'suspended') { try { STATE.audioCtx.resume(); } catch (e) { /* ignore */ } }
+    return STATE.audioCtx;
+  }
+  function tone(ctx, freq, at, dur, type, vol) {
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, at);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.2, at + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(at); osc.stop(at + dur + 0.02);
+  }
   function playSound(kind) {
+    if (!soundOn()) return;
     try {
-      if (!STATE.audioCtx) {
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        STATE.audioCtx = new AC();
-      }
-      var ctx = STATE.audioCtx;
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.connect(gain); gain.connect(ctx.destination);
-      var now = ctx.currentTime;
+      var ctx = getAudio();
+      if (!ctx) return;
+      var t = ctx.currentTime + 0.01;
       if (kind === 'success') {
-        osc.frequency.setValueAtTime(880, now);
-        osc.frequency.setValueAtTime(1320, now + 0.08);
-        gain.gain.setValueAtTime(0.15, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-        osc.start(now); osc.stop(now + 0.26);
+        tone(ctx, 659, t, 0.18, 'sine', 0.22);
+        tone(ctx, 988, t + 0.11, 0.32, 'sine', 0.22);
+        tone(ctx, 1976, t + 0.11, 0.2, 'sine', 0.05);
+      } else if (kind === 'vip') {
+        [523, 659, 784, 1047].forEach(function (f, i) { tone(ctx, f, t + i * 0.09, 0.28, 'triangle', 0.2); });
+        tone(ctx, 2093, t + 0.36, 0.45, 'sine', 0.08);
+      } else if (kind === 'used') {
+        tone(ctx, 440, t, 0.14, 'triangle', 0.22);
+        tone(ctx, 440, t + 0.2, 0.14, 'triangle', 0.22);
+      } else if (kind === 'unpaid') {
+        tone(ctx, 392, t, 0.2, 'triangle', 0.24);
+        tone(ctx, 294, t + 0.18, 0.36, 'triangle', 0.24);
       } else {
-        osc.frequency.setValueAtTime(220, now);
-        osc.frequency.setValueAtTime(180, now + 0.12);
-        gain.gain.setValueAtTime(0.18, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        osc.start(now); osc.stop(now + 0.36);
+        tone(ctx, 160, t, 0.22, 'square', 0.14);
+        tone(ctx, 160, t + 0.3, 0.3, 'square', 0.14);
       }
     } catch (e) { /* audio failure is non-fatal */ }
+  }
+  function syncSoundButton() {
+    var b = el('btn-sound');
+    if (b) b.textContent = soundOn() ? 'Sound on' : 'Sound off';
   }
   function vibrate(pattern) {
     try { if (navigator.vibrate) navigator.vibrate(pattern); }
@@ -1507,18 +1536,18 @@ pre {
 
   // ─── Result rendering ──────────────────────────────────────────────────
   var RESULT_CONFIG = {
-    PASS:          { color: '#16a34a', icon: '✓', label: 'VALID' },
-    ALREADY_USED:  { color: '#d97706', icon: '⚠', label: 'ALREADY USED' },
-    WRONG_EVENT:   { color: '#ea580c', icon: '!', label: 'WRONG EVENT' },
-    FAIL:          { color: '#dc2626', icon: '✕', label: 'INVALID' },
-    INVALID_TOKEN: { color: '#dc2626', icon: '✕', label: 'SESSION EXPIRED' },
-    UNPAID:        { color: '#9f1239', icon: '$', label: 'NOT PAID' },
-    PROCESSING:    { color: '#2563eb', icon: '…', label: 'VERIFYING' }
+    PASS:          { color: '#1E8E5A', icon: '✓', label: 'VALID' },
+    ALREADY_USED:  { color: '#B45309', icon: '!', label: 'ALREADY USED' },
+    WRONG_EVENT:   { color: '#C2410C', icon: '!', label: 'WRONG EVENT' },
+    FAIL:          { color: '#B42318', icon: '✕', label: 'INVALID' },
+    INVALID_TOKEN: { color: '#B42318', icon: '✕', label: 'SESSION EXPIRED' },
+    UNPAID:        { color: '#9F1239', icon: '$', label: 'NOT PAID' },
+    PROCESSING:    { color: '#1F3A8A', icon: '…', label: 'VERIFYING' }
   };
 
   function showResultCard(res) {
     var cfg = RESULT_CONFIG[res.result] || RESULT_CONFIG.FAIL;
-    if (res.vip && res.result === 'PASS') cfg = { color: '#a16207', icon: '\u2605', label: 'VIP \u00B7 VALID' };
+    if (res.vip && res.result === 'PASS') cfg = { color: '#8A6212', icon: '\u2605', label: 'VIP \u00B7 VALID' };
     el('view-result').style.background = cfg.color;
     el('result-icon').textContent    = cfg.icon;
     el('result-label').textContent   = cfg.label;
@@ -1543,7 +1572,7 @@ pre {
   function finishWithResult(res) {
     showResultCard(res);
     if (res.result === 'PASS') {
-      playSound('success');
+      playSound(res.vip ? 'vip' : 'success');
       vibrate([80]);
       STATE.stats.checkedIn++;
       STATE.stats.remaining = Math.max(0, STATE.stats.total - STATE.stats.checkedIn);
@@ -1551,7 +1580,7 @@ pre {
     } else if (res.result === 'PROCESSING') {
       // no sound yet
     } else {
-      playSound('error');
+      playSound(res.result === 'ALREADY_USED' ? 'used' : (res.result === 'UNPAID' ? 'unpaid' : 'error'));
       vibrate([100, 50, 100]);
     }
     STATE.processing = false;
@@ -1600,6 +1629,18 @@ pre {
 
     el('btn-manual-submit').addEventListener('click', submitManualTicket);
 
+    syncSoundButton();
+    el('btn-sound').addEventListener('click', function () {
+      var on = soundOn();
+      try { localStorage.setItem('uetp_scan_sound', on ? 'off' : 'on'); } catch (e) { /* ignore */ }
+      syncSoundButton();
+      if (!on) playSound('success');
+    });
+    document.addEventListener('pointerdown', function unlockAudio() {
+      document.removeEventListener('pointerdown', unlockAudio);
+      try { getAudio(); } catch (e) { /* ignore */ }
+    });
+
     el('i-manual-ticket').addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); submitManualTicket(); }
     });
@@ -1614,4 +1655,4 @@ pre {
 
 </body>
 </html>
-<!-- index.html (scanner) | v1.1.0 | 2026-12-04 15:00 (MYT) -->
+<!-- index.html (scanner) | v1.2.0 | 2026-12-05 11:30 (MYT) -->
