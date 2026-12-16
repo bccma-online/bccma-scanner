@@ -826,6 +826,11 @@ pre {
           <input class="u-input" id="i-login-email" type="email"
                  autocomplete="username" required>
         </div>
+        <div class="u-field u-mt-3 u-hidden" id="f-login-site">
+          <label class="u-label" for="i-login-site">Show to scan</label>
+          <select class="u-select" id="i-login-site"></select>
+          <p class="u-muted" style="font-size:12px;margin:6px 0 0">Automatic uses your assigned show, or today's show.</p>
+        </div>
         <div class="u-field u-mt-3">
           <label class="u-label" for="i-login-password">Password or event PIN</label>
           <input class="u-input" id="i-login-password" type="password"
@@ -951,6 +956,7 @@ pre {
 
   var BOOT = {
     eventCode:    String(queryParam('event') || '').trim(),
+    site:         String(queryParam('site') || '').trim().toUpperCase(),
     tokenFromUrl: hashToken(),
     execUrl:      ''
   };
@@ -1021,8 +1027,35 @@ pre {
   }
   function clearToken() {
     STATE.token = '';
-    try { localStorage.removeItem(tokenStorageKey()); }
+    STATE.eventName = '';
+    try { localStorage.removeItem(tokenStorageKey()); localStorage.removeItem(tokenStorageKey() + '_name'); }
     catch (e) { /* ignore */ }
+  }
+  function saveEventName(name) {
+    STATE.eventName = name || '';
+    try { localStorage.setItem(tokenStorageKey() + '_name', STATE.eventName); } catch (e) { /* ignore */ }
+  }
+  function loadEventName() {
+    try { return localStorage.getItem(tokenStorageKey() + '_name') || ''; } catch (e) { return ''; }
+  }
+
+  // One-host tours: the event holds several shows (sites). The crew picks one.
+  function loadSites() {
+    api('info', { eventCode: BOOT.eventCode }, function (r) {
+      var box = el('f-login-site');
+      var sel = el('i-login-site');
+      if (!r || !r.success || !r.multiSite || !r.sites || !r.sites.length) { box.classList.add('u-hidden'); return; }
+      if (r.eventName) el('login-event-label').textContent = r.eventName;
+      var saved = '';
+      try { saved = localStorage.getItem('uetp_scan_site_' + BOOT.eventCode) || ''; } catch (e) { saved = ''; }
+      var want = BOOT.site || saved;
+      sel.innerHTML = '<option value="">Automatic</option>' + r.sites.map(function (x) {
+        var d = x.eventDate ? ' \u00B7 ' + String(x.eventDate).split('-').reverse().join('-') : '';
+        return '<option value="' + escapeHtml(x.siteCode) + '"' + (x.siteCode === want ? ' selected' : '') + '>' +
+          escapeHtml(x.siteName + d) + '</option>';
+      }).join('');
+      box.classList.remove('u-hidden');
+    }, function () { el('f-login-site').classList.add('u-hidden'); });
   }
 
   // ─── Sound + haptics ───────────────────────────────────────────────────
@@ -1115,6 +1148,7 @@ pre {
     el('login-gate').classList.remove('u-hidden');
     el('login-event-label').textContent = 'Event: ' + BOOT.eventCode;
     el('login-error').classList.add('u-hidden');
+    loadSites();
     var pw = el('i-login-password');
     if (pw) { pw.value = ''; pw.focus(); }
   }
@@ -1145,7 +1179,9 @@ pre {
       btn.disabled = true;
       btn.innerHTML = '<span class="u-spinner"></span>Signing in…';
 
-      api('login', { eventCode: BOOT.eventCode, email: email, secret: pw }, function (res) {
+      var site = el('i-login-site') ? String(el('i-login-site').value || '') : '';
+      try { localStorage.setItem('uetp_scan_site_' + BOOT.eventCode, site); } catch (e) { /* ignore */ }
+      api('login', { eventCode: BOOT.eventCode, email: email, secret: pw, site: site }, function (res) {
           loginSubmitting = false;
           btn.disabled = false;
           btn.textContent = 'Sign in';
@@ -1161,6 +1197,7 @@ pre {
           }
           saveToken(res.token);
           STATE.email = res.email;
+          saveEventName(res.eventName || '');
           bootScanner();
         }, function (err) {
           loginSubmitting = false;
@@ -1199,9 +1236,14 @@ pre {
     el('login-gate').classList.add('u-hidden');
     el('scan-shell').classList.remove('u-hidden');
     el('top-staff').textContent = STATE.email || 'crew';
-    api('info', { eventCode: BOOT.eventCode }, function (r) {
-      if (r && r.success && r.eventName) el('top-event').textContent = r.eventName;
-    }, function () { /* keep event code */ });
+    if (!STATE.eventName) STATE.eventName = loadEventName();
+    if (STATE.eventName) {
+      el('top-event').textContent = STATE.eventName;
+    } else {
+      api('info', { eventCode: BOOT.eventCode }, function (r) {
+        if (r && r.success && r.eventName) el('top-event').textContent = r.eventName;
+      }, function () { /* keep event code */ });
+    }
     updateStatsBar();
 
     // Auto-start camera. If it fails, show the start button.
@@ -1655,4 +1697,4 @@ pre {
 
 </body>
 </html>
-<!-- index.html (scanner) | v1.2.0 | 2026-12-05 11:30 (MYT) -->
+<!-- index.html (scanner) | v1.3.0 | 2026-12-16 22:30 (MYT) -->
